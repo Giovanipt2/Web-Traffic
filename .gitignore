@@ -13,3 +13,6 @@ outputs/
 
 # Virtual environments
 .venv
+
+# Markdown files
+CLAUDE.md
