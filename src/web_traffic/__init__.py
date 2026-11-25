@@ -1,2 +1,15 @@
+"""Analysis and forecasting of CDSL WordPress web traffic (StatAvancé 9.3 mini project).
+
+Modules:
+    config: Paths and constants (data folder, JST time zone, studied service).
+    archive: Archive inventory, audit tables and request-level checks (Step 1, Q1-Q3).
+    series: Hourly and daily request series and consistency checks (Step 1, Q4).
+    cleaning: Training-based treatment of missing days and large counts (Step 1, Q5).
+    experiment: Chronological train/validation/test split (Step 3).
+    plots: Figures of the notebook with a shared colour-blind-safe style.
+"""
+
+
 def main() -> None:
+    """Console entry point declared in ``pyproject.toml``."""
     print("Hello from web-traffic!")
