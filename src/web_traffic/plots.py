@@ -634,3 +634,85 @@ def plot_baseline_validation(results: list, y: pd.Series, by_horizon: pd.DataFra
     axes[0].set_title(title)
     fig.tight_layout()
     return fig
+
+
+# --------------------------------------------------------------------------- #
+# Step 4 figures
+# --------------------------------------------------------------------------- #
+def plot_candidate_errors(by_origin: pd.DataFrame, by_horizon: pd.DataFrame, reference: str = "persistence",
+                          title: str = "Validation MAE of the candidate specifications") -> Figure:
+    """Validation MAE per forecast week and per horizon, with a baseline as dashed reference.
+
+    Args:
+        by_origin: ``experiment.error_by(results, "origin")`` (columns: methods).
+        by_horizon: ``experiment.error_by(results, "horizon")``.
+        reference: Column drawn as the dashed reference line.
+        title: Figure title.
+    """
+    colors = [BLUE, ORANGE, AQUA, VIOLET, YELLOW]
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4), sharey=True, width_ratios=[1.4, 1])
+    for ax, table, labels in [(axes[0], by_origin, [f"{pd.Timestamp(o):%d %b}" for o in by_origin.index]),
+                              (axes[1], by_horizon, [f"h={h}\n{d}" for h, d in zip(by_horizon.index, WEEKDAYS)])]:
+        x = np.arange(len(table))
+        candidates = [c for c in table.columns if c != reference]
+        for color, column in zip(colors, candidates):
+            ax.plot(x, table[column], color=color, marker="o", ms=4, lw=1.4, label=column)
+        if reference in table:
+            ax.plot(x, table[reference], color=INK, ls="--", lw=1.2, label=f"{reference} (reference)")
+        ax.set_xticks(x, labels, fontsize=8)
+        _thousands(ax.yaxis)
+    axes[0].set_xlabel("Validation week (Monday origin)")
+    axes[1].set_xlabel("Forecast horizon")
+    axes[0].set_ylabel("Validation MAE (requests/day)")
+    fig.suptitle(title, x=0.01, ha="left", fontweight="bold", fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.91))
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(0.01, 0.955),
+               ncol=len(by_origin.columns), fontsize=8)
+    return fig
+
+
+def plot_residuals(residuals: pd.Series, lags: int = 42, highlight: tuple[int, ...] = (7, 14, 28),
+                   title: str = "Residuals of the selected model (training, log scale)") -> Figure:
+    """Residual time plot with a rolling mean, residual ACF and normal Q-Q plot.
+
+    Args:
+        residuals: In-sample residuals on observed days (``models.residuals_on_observed``).
+        lags: Number of ACF lags.
+        highlight: Lags marked with a vertical band.
+        title: Figure title.
+    """
+    from scipy import stats as sps
+    from statsmodels.tsa.stattools import acf
+
+    fig = plt.figure(figsize=(11, 6.4))
+    grid = fig.add_gridspec(2, 2, height_ratios=[1, 1.05])
+    ax_time, ax_acf, ax_qq = fig.add_subplot(grid[0, :]), fig.add_subplot(grid[1, 0]), fig.add_subplot(grid[1, 1])
+    regular = residuals.asfreq("D")
+    ax_time.plot(regular.index, regular, color=BLUE, lw=0.6, label="residual")
+    ax_time.plot(regular.index, regular.rolling(28, min_periods=14).mean(), color=INK, lw=1.4,
+                 label="28-day rolling mean")
+    ax_time.axhline(0, color=INK_MUTED, lw=0.8)
+    for level in (-3, 3):
+        ax_time.axhline(level * residuals.std(), color=ORANGE, lw=0.8, ls="--")
+    ax_time.set_ylabel("Residual (log)")
+    ax_time.legend(loc="upper left", fontsize=8, ncol=2)
+    _date_axis(ax_time)
+    coefficients = acf(regular.to_numpy(), nlags=lags, missing="conservative")[1:]
+    band = 1.96 / np.sqrt(residuals.size)
+    for lag in highlight:
+        ax_acf.axvspan(lag - 0.5, lag + 0.5, color=PERIOD_GREY, lw=0, zorder=0)
+    ax_acf.vlines(np.arange(1, lags + 1), 0, coefficients, color=BLUE, lw=1.2)
+    ax_acf.scatter(np.arange(1, lags + 1), coefficients, color=BLUE, s=12, zorder=3)
+    ax_acf.axhspan(-band, band, color=LIGHT_BLUE, alpha=0.35, lw=0)
+    ax_acf.axhline(0, color=INK_MUTED, lw=0.8)
+    ax_acf.set_xticks([1, 7, 14, 21, 28, 35, 42])
+    ax_acf.set_xlabel("Lag (days); shaded: 7, 14, 28")
+    ax_acf.set_ylabel("Residual ACF")
+    (theoretical, ordered), (slope, intercept, _) = sps.probplot(residuals.to_numpy(), dist="norm")
+    ax_qq.scatter(theoretical, ordered, color=BLUE, s=8)
+    ax_qq.plot(theoretical, slope * theoretical + intercept, color=INK_MUTED, ls="--", lw=1)
+    ax_qq.set_xlabel("Normal quantiles")
+    ax_qq.set_ylabel("Ordered residuals")
+    fig.suptitle(title, x=0.01, ha="left", fontweight="bold", fontsize=11)
+    fig.tight_layout()
+    return fig

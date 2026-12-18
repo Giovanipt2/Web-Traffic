@@ -9,6 +9,7 @@ Modules:
     experiment: Chronological split, weekly expanding-window backtest and scoring (Step 3, Q9-Q10).
     diagnostics: Training diagnostics: transformation, ACF/PACF, STL, stationarity (Step 3, Q11).
     baselines: Persistence and weekly seasonal naive with causal fallback (Step 3, Q12).
+    models: ETS and (S)ARIMA forecasters on log counts, residual diagnostics (Step 4, Q13-Q14).
     plots: Figures of the notebook with a shared colour-blind-safe style.
 """
 
