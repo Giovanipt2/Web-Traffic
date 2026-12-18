@@ -10,6 +10,8 @@ Modules:
     diagnostics: Training diagnostics: transformation, ACF/PACF, STL, stationarity (Step 3, Q11).
     baselines: Persistence and weekly seasonal naive with causal fallback (Step 3, Q12).
     models: ETS and (S)ARIMA forecasters on log counts, residual diagnostics (Step 4, Q13-Q14).
+    evaluation: Final test table, weekly improvement and paired test (Step 5, Q15-Q16).
+    neural: Small GRU forecaster for the optional neural extension (Step 5).
     plots: Figures of the notebook with a shared colour-blind-safe style.
 """
 

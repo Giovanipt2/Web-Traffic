@@ -45,12 +45,16 @@ def load_prepare_module(script: Path = PREPARE_SCRIPT) -> ModuleType:
     return module
 
 
-def run_preparation(force: bool = False, output_dir: Path = OUTPUT_DIR) -> bool:
+def run_preparation(force: bool = False, data_dir: Path = DATA_DIR, output_dir: Path = OUTPUT_DIR) -> bool:
     """Run the supplied preparation on the full archive if its outputs are missing.
+
+    The script is called with this notebook's paths and with ``start_date = end_date = None``
+    (full archive), keeping its default services (wp and doktor).
 
     Args:
         force: Re-run even when all outputs already exist.
-        output_dir: Folder where the CSV outputs are expected.
+        data_dir: Parent ``data/`` folder (input path).
+        output_dir: Folder where the CSV outputs are written.
 
     Returns:
         True if the preparation was executed, False if existing outputs were kept.
@@ -58,10 +62,7 @@ def run_preparation(force: bool = False, output_dir: Path = OUTPUT_DIR) -> bool:
     expected = ("months.csv", "audit.csv", "hourly.csv", "daily.csv")
     if not force and all((output_dir / name).exists() for name in expected):
         return False
-    module = load_prepare_module()
-    if module.START_DATE is not None or module.END_DATE is not None:
-        raise ValueError("START_DATE and END_DATE must be None for the full-archive run")
-    module.prepare()
+    load_prepare_module().prepare(data_dir=data_dir, output_dir=output_dir, start_date=None, end_date=None)
     return True
 
 

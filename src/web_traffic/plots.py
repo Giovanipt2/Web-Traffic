@@ -640,14 +640,16 @@ def plot_baseline_validation(results: list, y: pd.Series, by_horizon: pd.DataFra
 # Step 4 figures
 # --------------------------------------------------------------------------- #
 def plot_candidate_errors(by_origin: pd.DataFrame, by_horizon: pd.DataFrame, reference: str = "persistence",
-                          title: str = "Validation MAE of the candidate specifications") -> Figure:
-    """Validation MAE per forecast week and per horizon, with a baseline as dashed reference.
+                          title: str = "Validation MAE of the candidate specifications",
+                          period: str = "Validation") -> Figure:
+    """MAE per forecast week and per horizon, with a baseline as dashed reference.
 
     Args:
         by_origin: ``experiment.error_by(results, "origin")`` (columns: methods).
         by_horizon: ``experiment.error_by(results, "horizon")``.
         reference: Column drawn as the dashed reference line.
         title: Figure title.
+        period: Name of the evaluated period, used in the axis labels.
     """
     colors = [BLUE, ORANGE, AQUA, VIOLET, YELLOW]
     fig, axes = plt.subplots(1, 2, figsize=(11.5, 4), sharey=True, width_ratios=[1.4, 1])
@@ -661,9 +663,9 @@ def plot_candidate_errors(by_origin: pd.DataFrame, by_horizon: pd.DataFrame, ref
             ax.plot(x, table[reference], color=INK, ls="--", lw=1.2, label=f"{reference} (reference)")
         ax.set_xticks(x, labels, fontsize=8)
         _thousands(ax.yaxis)
-    axes[0].set_xlabel("Validation week (Monday origin)")
+    axes[0].set_xlabel(f"{period} week (Monday origin)")
     axes[1].set_xlabel("Forecast horizon")
-    axes[0].set_ylabel("Validation MAE (requests/day)")
+    axes[0].set_ylabel(f"{period} MAE (requests/day)")
     fig.suptitle(title, x=0.01, ha="left", fontweight="bold", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.91))
     fig.legend(*axes[0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(0.01, 0.955),
@@ -715,4 +717,40 @@ def plot_residuals(residuals: pd.Series, lags: int = 42, highlight: tuple[int, .
     ax_qq.set_ylabel("Ordered residuals")
     fig.suptitle(title, x=0.01, ha="left", fontweight="bold", fontsize=11)
     fig.tight_layout()
+    return fig
+
+
+# --------------------------------------------------------------------------- #
+# Step 5 figures
+# --------------------------------------------------------------------------- #
+def plot_forecast_weeks(results: list, y: pd.Series, weeks: list[tuple[str, pd.Timestamp]],
+                        context_days: int = 14, title: str = "Test forecasts: a successful and a difficult week") -> Figure:
+    """Observed series around selected forecast weeks with every method's seven forecasts.
+
+    Args:
+        results: ``experiment.BacktestResult`` objects on the test origins.
+        y: Raw daily target (missing days appear as gaps).
+        weeks: ``[(panel label, origin), ...]``.
+        context_days: Observed days shown before each origin.
+        title: Figure title.
+    """
+    colors = [ORANGE, AQUA, VIOLET, YELLOW, INK_MUTED]
+    fig, axes = plt.subplots(1, len(weeks), figsize=(6 * len(weeks), 4.2), squeeze=False)
+    for ax, (label, origin) in zip(axes[0], weeks):
+        origin = pd.Timestamp(origin)
+        window = y.loc[origin - pd.Timedelta(days=context_days): origin + pd.Timedelta(days=6)]
+        ax.axvspan(origin - pd.Timedelta(hours=12), origin + pd.Timedelta(days=6, hours=12), color=PERIOD_GREY, lw=0)
+        ax.plot(window.index, window, color=BLUE, lw=1.8, marker="o", ms=3.5, label="observed")
+        for color, result in zip(colors, results):
+            week = result.forecasts.loc[origin]
+            ax.plot(week["date"], week["forecast"], color=color, lw=1.5, marker="s", ms=3, label=result.name)
+        _thousands(ax.yaxis)
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%a\n%d %b"))
+        ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
+        ax.set_title(label, fontsize=10)
+    axes[0, 0].set_ylabel("Requests per day")
+    fig.suptitle(title, x=0.01, ha="left", fontweight="bold", fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.88))
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(0.01, 0.94),
+               ncol=len(results) + 1, fontsize=8)
     return fig

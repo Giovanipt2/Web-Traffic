@@ -5,14 +5,29 @@ from __future__ import annotations
 from datetime import timedelta, timezone
 from pathlib import Path
 
-#: Repository root (``src/web_traffic/config.py`` -> two levels up from ``src``).
-BASE_DIR: Path = Path(__file__).resolve().parents[2]
-#: Parent folder holding the 35 monthly folders (``202304`` ... ``202602``).
+
+def _project_root() -> Path:
+    """Repository root: two levels above this file, or the working directory in the notebook."""
+    try:
+        return Path(__file__).resolve().parents[2]
+    except NameError:  # executed as a notebook cell, where ``__file__`` is undefined
+        return Path.cwd()
+
+
+def _find_prepare_script(root: Path) -> Path:
+    """Locate the supplied ``prepare_data.py``: in ``cdsl_demo/`` or directly next to ``data/``."""
+    candidates = (root / "cdsl_demo" / "prepare_data.py", root / "prepare_data.py")
+    return next((path for path in candidates if path.exists()), candidates[0])
+
+
+#: Repository root (folder of the notebook).
+BASE_DIR: Path = _project_root()
+#: Input path: parent folder of the 35 monthly folders (``202304`` ... ``202602``). Edit if needed.
 DATA_DIR: Path = BASE_DIR / "data"
-#: Folder where ``cdsl_demo/prepare_data.py`` writes its CSV outputs.
+#: Folder where the supplied preparation script writes its CSV outputs.
 OUTPUT_DIR: Path = BASE_DIR / "outputs"
 #: Supplied preparation script (reused, not modified).
-PREPARE_SCRIPT: Path = BASE_DIR / "cdsl_demo" / "prepare_data.py"
+PREPARE_SCRIPT: Path = _find_prepare_script(BASE_DIR)
 
 #: Service studied in the project (WordPress).
 SERVICE: str = "wp"

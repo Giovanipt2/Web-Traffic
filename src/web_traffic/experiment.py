@@ -83,7 +83,7 @@ def define_split(first_day: pd.Timestamp, last_day: pd.Timestamp,
         ValueError: If the range is too short to hold the evaluation weeks.
     """
     first_day, last_day = pd.Timestamp(first_day).normalize(), pd.Timestamp(last_day).normalize()
-    test_end = last_day - pd.Timedelta(days=(last_day.dayofweek + 1) % 7)  # last Sunday <= last_day
+    test_end = last_day - pd.Timedelta(days=(last_day.day_of_week + 1) % 7)  # last Sunday <= last_day
     test_start = test_end - pd.Timedelta(weeks=n_test_weeks) + pd.Timedelta(days=1)
     val_start = test_start - pd.Timedelta(weeks=n_val_weeks)
     if val_start <= first_day:
