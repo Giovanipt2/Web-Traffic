@@ -136,3 +136,31 @@ def build_model_input(daily: pd.DataFrame, column: str, rule: BurstRule, season:
     frame["filled"] = frame["observed"].eq(False)
     frame["model_input"] = causal_fill(frame["capped"], season)
     return frame
+
+
+def check_causality(daily: pd.DataFrame, column: str, rule: BurstRule,
+                    origins: pd.DatetimeIndex) -> pd.DataFrame:
+    """Verify that the model input never depends on days after a forecast origin.
+
+    For each origin the model input is rebuilt from the history before the origin only
+    and compared with the model input built once on the whole series. Identical values
+    (zero difference) prove that capping and filling are causal.
+
+    Args:
+        daily: Daily frame.
+        column: Target column.
+        rule: Burst rule fitted on the training period.
+        origins: Forecast origins.
+
+    Returns:
+        One row per origin with the number of history days compared and the maximum
+        absolute difference between both versions.
+    """
+    full = build_model_input(daily, column, rule)["model_input"]
+    rows = []
+    for origin in origins:
+        past = daily.loc[: origin - pd.Timedelta(days=1)]
+        rebuilt = build_model_input(past, column, rule)["model_input"]
+        difference = (rebuilt - full.loc[rebuilt.index]).abs().max()
+        rows.append({"origin": origin.date(), "history_days": len(rebuilt), "max_abs_difference": float(difference)})
+    return pd.DataFrame(rows)

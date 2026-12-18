@@ -456,3 +456,181 @@ def plot_diurnal_heatmap(hourly: pd.DataFrame, end: pd.Timestamp, column: str = 
     ax.set_title(title)
     fig.tight_layout()
     return fig
+
+
+# --------------------------------------------------------------------------- #
+# Step 3 figures
+# --------------------------------------------------------------------------- #
+def plot_week_coverage(origins: pd.DataFrame, title: str = "Coverage of the 16 evaluation weeks") -> Figure:
+    """Grid of evaluation weeks (rows) x weekdays (columns): observed or missing target days.
+
+    Args:
+        origins: Output of ``experiment.origin_table``.
+        title: Figure title.
+    """
+    fig, ax = plt.subplots(figsize=(7.5, 0.24 * len(origins) + 1.3))
+    for row, item in enumerate(origins.itertuples()):
+        days = pd.date_range(item.origin, periods=7, freq="D")
+        missing = {d.strip() for d in item.missing_target_days.split(",") if d.strip()}
+        for col, day in enumerate(days):
+            is_missing = day.strftime("%m-%d") in missing
+            ax.add_patch(plt.Rectangle((col, row), 0.94, 0.88, color=ORANGE if is_missing else
+                                       (LIGHT_BLUE if item.period == "validation" else BLUE)))
+    ax.set_xlim(0, 7)
+    ax.set_ylim(len(origins), 0)
+    ax.xaxis.tick_top()
+    ax.set_xticks(np.arange(7) + 0.47, WEEKDAYS)
+    ax.set_yticks(np.arange(len(origins)) + 0.44,
+                  [f"{r.period}  {pd.Timestamp(r.origin):%d %b %Y}" for r in origins.itertuples()], fontsize=8)
+    ax.grid(False)
+    ax.spines[["left", "bottom"]].set_visible(False)
+    ax.legend(handles=[Patch(color=LIGHT_BLUE, label="validation day observed"),
+                       Patch(color=BLUE, label="test day observed"), Patch(color=ORANGE, label="missing target day")],
+              loc="upper left", bbox_to_anchor=(0, -0.02), ncol=3, fontsize=8)
+    ax.set_title(title)
+    fig.tight_layout()
+    return fig
+
+
+def plot_transformations(series: dict[str, pd.Series], filled: pd.Series | None = None,
+                         title: str = "Training series under the candidate operations") -> Figure:
+    """One time plot per candidate operation (log level and its differences).
+
+    Args:
+        series: Output of ``diagnostics.transform_candidates``.
+        filled: Optional boolean daily mask of causally filled days, shaded in every panel.
+        title: Figure title.
+    """
+    fig, axes = plt.subplots(len(series), 1, figsize=(11, 1.7 * len(series) + 0.6), sharex=True)
+    for ax, (label, values) in zip(axes, series.items()):
+        if filled is not None:
+            _shade_runs(ax, filled.reindex(values.index, fill_value=False), GAP_TINT,
+                        "causally filled days (model input only)")
+        ax.plot(values.index, values, color=BLUE, lw=0.7)
+        if label != "log y":
+            ax.axhline(0, color=INK_MUTED, lw=0.8)
+        ax.set_ylabel(label, fontsize=9)
+    if filled is not None:
+        axes[0].legend(loc="upper right", fontsize=8)
+    _date_axis(axes[-1])
+    axes[-1].set_xlabel("Event date (JST), initial training period")
+    axes[0].set_title(title)
+    fig.tight_layout()
+    return fig
+
+
+def plot_mean_std(table: pd.DataFrame, slope: float,
+                  title: str = "Monthly spread against monthly level (training)") -> Figure:
+    """Monthly standard deviation vs mean on the raw (log-log axes) and the log scale.
+
+    Args:
+        table: Monthly table of ``diagnostics.mean_std_relation``.
+        slope: Log-log slope of std on mean.
+        title: Figure title.
+    """
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
+    axes[0].scatter(table["mean"], table["std"], color=BLUE, s=28)
+    grid = np.linspace(table["mean"].min(), table["mean"].max(), 50)
+    intercept = np.mean(np.log(table["std"]) - slope * np.log(table["mean"]))
+    axes[0].plot(grid, np.exp(intercept) * grid ** slope, color=INK_MUTED, ls="--", lw=1,
+                 label=f"log-log slope = {slope:.2f}")
+    axes[0].set_xscale("log")
+    axes[0].set_yscale("log")
+    _thousands(axes[0].xaxis)
+    _thousands(axes[0].yaxis)
+    axes[0].set_xlabel("Monthly mean (requests/day)")
+    axes[0].set_ylabel("Monthly std (requests/day)")
+    axes[0].legend(fontsize=8.5)
+    axes[0].set_title("Raw counts", fontsize=10)
+    axes[1].scatter(table["mean_log"], table["std_log"], color=BLUE, s=28)
+    axes[1].set_xlabel("Monthly mean of log y")
+    axes[1].set_ylabel("Monthly std of log y")
+    axes[1].set_title("Log counts", fontsize=10)
+    fig.suptitle(title, x=0.01, ha="left", fontweight="bold", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def plot_acf_pacf(series: dict[str, pd.Series], lags: int = 42, highlight: tuple[int, ...] = (7, 14, 28),
+                  title: str = "ACF and PACF on the training period") -> Figure:
+    """ACF (left) and PACF (right) of each series, with the weekly lags highlighted.
+
+    Args:
+        series: ``{label: complete series}`` (no missing values).
+        lags: Number of lags shown.
+        highlight: Lags marked with a vertical band.
+        title: Figure title.
+    """
+    from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
+
+    fig, axes = plt.subplots(len(series), 2, figsize=(11, 2.3 * len(series) + 0.6), sharex=True)
+    for row, (label, values) in enumerate(series.items()):
+        x = values.dropna().to_numpy(dtype=float)
+        for col, (function, name) in enumerate([(plot_acf, "ACF"), (plot_pacf, "PACF")]):
+            ax = axes[row, col]
+            for lag in highlight:
+                ax.axvspan(lag - 0.5, lag + 0.5, color=PERIOD_GREY, lw=0, zorder=0)
+            kwargs = {"method": "ywm"} if name == "PACF" else {}
+            function(x, ax=ax, lags=lags, zero=False, color=BLUE, vlines_kwargs={"colors": BLUE},
+                     title="", **kwargs)
+            ax.set_ylim(-1, 1)
+            ax.set_title(f"{name} — {label}", fontsize=9.5)
+    for ax in axes[-1]:
+        ax.set_xticks([1, 7, 14, 21, 28, 35, 42])
+        ax.set_xlabel("Lag (days); shaded: 7, 14, 28")
+    fig.suptitle(title, x=0.01, ha="left", fontweight="bold", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def plot_stl(result, title: str = "Robust STL decomposition of log requests (training, period 7)") -> Figure:
+    """Observed, trend, weekly seasonal and remainder components of an STL fit."""
+    parts = [("observed", result.observed, BLUE), ("trend", result.trend, INK),
+             ("weekly seasonal", result.seasonal, AQUA), ("remainder", result.resid, INK_MUTED)]
+    fig, axes = plt.subplots(4, 1, figsize=(11, 7), sharex=True, height_ratios=[1.3, 1, 1, 1])
+    for ax, (label, values, color) in zip(axes, parts):
+        ax.plot(values.index, values, color=color, lw=0.8)
+        ax.set_ylabel(label, fontsize=9)
+    _date_axis(axes[-1])
+    axes[0].set_title(title)
+    fig.tight_layout()
+    return fig
+
+
+def plot_baseline_validation(results: list, y: pd.Series, by_horizon: pd.DataFrame,
+                             title: str = "Baselines on the validation weeks") -> Figure:
+    """Validation forecasts of each baseline against the observed series, and MAE by horizon.
+
+    Args:
+        results: ``experiment.BacktestResult`` objects (validation origins).
+        y: Raw daily target.
+        by_horizon: Output of ``experiment.error_by(results, "horizon")``.
+        title: Figure title.
+    """
+    colors = [ORANGE, AQUA, VIOLET, YELLOW]
+    fig, axes = plt.subplots(2, 1, figsize=(11, 6.4), height_ratios=[1.5, 1])
+    first = results[0].forecasts["date"]
+    window = y.loc[first.min() - pd.Timedelta(days=14): first.max()]
+    axes[0].plot(window.index, window, color=BLUE, lw=1.6, marker="o", ms=3, label="observed")
+    for origin in results[0].forecasts.index.get_level_values("origin").unique():
+        axes[0].axvline(origin, color=INK_MUTED, lw=0.6, ls=":")
+    for color, result in zip(colors, results):
+        frame = result.forecasts
+        for number, (_, week) in enumerate(frame.groupby(level="origin")):
+            axes[0].plot(week["date"], week["forecast"], color=color, lw=1.4,
+                         label=result.name if number == 0 else None)
+    _thousands(axes[0].yaxis)
+    axes[0].set_ylabel("Requests per day")
+    axes[0].legend(loc="upper left", fontsize=8.5, ncol=3)
+    axes[0].xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
+    width = 0.8 / len(by_horizon.columns)
+    for k, (color, column) in enumerate(zip(colors, by_horizon.columns)):
+        axes[1].bar(by_horizon.index + (k - (len(by_horizon.columns) - 1) / 2) * width, by_horizon[column],
+                    width=width * 0.92, color=color, label=column)
+    _thousands(axes[1].yaxis)
+    axes[1].set_xticks(by_horizon.index, [f"h={h}\n{d}" for h, d in zip(by_horizon.index, WEEKDAYS)])
+    axes[1].set_ylabel("Validation MAE (requests/day)")
+    axes[1].legend(fontsize=8.5)
+    axes[0].set_title(title)
+    fig.tight_layout()
+    return fig

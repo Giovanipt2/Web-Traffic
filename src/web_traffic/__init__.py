@@ -6,7 +6,9 @@ Modules:
     series: Hourly and daily request series and consistency checks (Step 1, Q4).
     cleaning: Training-based treatment of missing days and large counts (Step 1, Q5).
     analysis: Monthly summaries, segments, weekday/annual structure, monitoring (Step 2, Q6-Q8).
-    experiment: Chronological train/validation/test split (Step 3).
+    experiment: Chronological split, weekly expanding-window backtest and scoring (Step 3, Q9-Q10).
+    diagnostics: Training diagnostics: transformation, ACF/PACF, STL, stationarity (Step 3, Q11).
+    baselines: Persistence and weekly seasonal naive with causal fallback (Step 3, Q12).
     plots: Figures of the notebook with a shared colour-blind-safe style.
 """
 
