@@ -16,3 +16,9 @@ outputs/
 
 # Markdown files
 CLAUDE.md
+
+# Notebook checkpoints
+.ipynb_checkpoints/
+
+# Assignment statement (context only, not part of the repository)
+project definition/
