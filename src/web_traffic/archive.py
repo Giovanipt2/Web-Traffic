@@ -399,3 +399,113 @@ def scan_request_details(audit: pd.DataFrame, service: str = SERVICE, data_dir: 
         "top_5xx_paths": server_errors.most_common(top),
         "top_repeated_lines": repeated.most_common(top),
     }
+
+
+# --------------------------------------------------------------------------- #
+# Step 2, question 8: request details of an hourly episode
+# --------------------------------------------------------------------------- #
+def episode_details(audit: pd.DataFrame, start: str, end: str, service: str = SERVICE,
+                    data_dir: Path = DATA_DIR, top: int = 8) -> dict[str, pd.DataFrame]:
+    """Describe who sent the requests of an episode and what they asked for.
+
+    Only the files whose events fall in the episode are re-read (copies skipped), and
+    records are selected by their own timestamp, in JST.
+
+    Args:
+        audit: Output of :func:`load_audit`.
+        start: First day of the episode (``YYYY-MM-DD``, JST, inclusive).
+        end: Last day of the episode (``YYYY-MM-DD``, JST, inclusive).
+        service: Service to read.
+        data_dir: Parent ``data/`` folder.
+        top: Number of rows kept in each ranking.
+
+    Returns:
+        Dictionary of tables: ``status`` (counts and shares per response class),
+        ``clients`` (top clients with their main user agent), ``user_agents`` and ``paths``
+        (top values with counts and shares) and ``totals`` (records, clients, monitoring
+        and declared-bot shares).
+    """
+    prep = load_prepare_module()
+    first = pd.Timestamp(start, tz=TZ)
+    last = pd.Timestamp(end, tz=TZ) + pd.Timedelta(days=1)
+    files = audit.loc[(audit["service"] == service) & ~audit["is_copy"]
+                      & (audit["last_event"] >= first) & (audit["first_event"] < last), "file"]
+    first_dt, last_dt = first.to_pydatetime(), last.to_pydatetime()
+    status, clients, agents, paths = Counter(), Counter(), Counter(), Counter()
+    client_agents: dict[str, Counter] = {}
+    records = monitor = bots = 0
+    for relative in files:
+        with (data_dir / relative).open("rb") as source:
+            for raw in source:
+                line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                match = prep.HTTP_RE.fullmatch(line)
+                if match is None:
+                    continue
+                stamp = prep.parse_time(match["time"])  # timezone-aware datetime (UTC)
+                if not first_dt <= stamp < last_dt:
+                    continue
+                records += 1
+                client, agent, request = line.split(None, 1)[0], match["ua"], match["request"]
+                status[f"{int(match['status']) // 100}xx"] += 1
+                clients[client] += 1
+                client_agents.setdefault(client, Counter())[agent[:70]] += 1
+                agents[agent[:90]] += 1
+                parts = request.split(" ")
+                paths[parts[1].split("?")[0] if len(parts) == 3 else request[:60]] += 1
+                folded = agent.casefold()
+                monitor += any(name in folded for name in MONITOR_AGENTS)
+                bots += bool(prep.BOT_RE.search(folded))
+
+    def ranking(counter: Counter, label: str) -> pd.DataFrame:
+        table = pd.DataFrame(counter.most_common(top), columns=[label, "records"])
+        table["share_pct"] = 100 * table["records"] / max(records, 1)
+        return table
+
+    client_table = ranking(clients, "client")
+    client_table["main_user_agent"] = [client_agents[c].most_common(1)[0][0] for c in client_table["client"]]
+    status_table = pd.DataFrame(sorted(status.items()), columns=["class", "records"]).set_index("class")
+    status_table["share_pct"] = 100 * status_table["records"] / max(records, 1)
+    totals = pd.Series({"records": records, "distinct_clients": len(clients),
+                        "monitoring_share_pct": 100 * monitor / max(records, 1),
+                        "declared_bot_share_pct": 100 * bots / max(records, 1)})
+    return {"totals": totals.to_frame("value"), "status": status_table, "clients": client_table,
+            "user_agents": ranking(agents, "user_agent"), "paths": ranking(paths, "path")}
+
+
+def daily_agent_counts(audit: pd.DataFrame, patterns: dict[str, str], service: str = SERVICE,
+                       data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """Count, per JST event day, the records whose user agent contains given substrings.
+
+    Used to follow specific clients over the whole archive (e.g. undeclared monitoring
+    tools or large crawlers) that the hourly CSV does not separate.
+
+    Args:
+        audit: Output of :func:`load_audit`.
+        patterns: ``{column name: case-insensitive user-agent substring}``.
+        service: Service to read (copies skipped).
+        data_dir: Parent ``data/`` folder.
+
+    Returns:
+        Daily counts (index: JST date, one column per pattern, zero when absent).
+    """
+    prep = load_prepare_module()
+    needles = {name: text.casefold() for name, text in patterns.items()}
+    counts: dict[str, Counter] = {name: Counter() for name in needles}
+    files = audit.loc[(audit["service"] == service) & ~audit["is_copy"], "file"]
+    jst_offset = pd.Timedelta(hours=9).to_pytimedelta()
+    for relative in files:
+        with (data_dir / relative).open("rb") as source:
+            for raw in source:
+                line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                match = prep.HTTP_RE.fullmatch(line)
+                if match is None:
+                    continue
+                agent = match["ua"].casefold()
+                hits = [name for name, needle in needles.items() if needle in agent]
+                if hits:
+                    day = (prep.parse_time(match["time"]) + jst_offset).date()
+                    for name in hits:
+                        counts[name][day] += 1
+    frame = pd.DataFrame({name: pd.Series(counter, dtype="int64") for name, counter in counts.items()})
+    frame.index = pd.DatetimeIndex(pd.to_datetime(frame.index), name="date_jst")
+    return frame.sort_index().fillna(0).astype(int)

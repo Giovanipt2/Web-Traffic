@@ -5,6 +5,7 @@ Modules:
     archive: Archive inventory, audit tables and request-level checks (Step 1, Q1-Q3).
     series: Hourly and daily request series and consistency checks (Step 1, Q4).
     cleaning: Training-based treatment of missing days and large counts (Step 1, Q5).
+    analysis: Monthly summaries, segments, weekday/annual structure, monitoring (Step 2, Q6-Q8).
     experiment: Chronological train/validation/test split (Step 3).
     plots: Figures of the notebook with a shared colour-blind-safe style.
 """
