@@ -1,10 +1,10 @@
 [project]
 name = "web-traffic"
 version = "0.1.0"
-description = "Add your description here"
+description = "Time-series analysis and forecasting of daily web traffic from CDSL WordPress access logs (ETS, SARIMA, GRU)."
 readme = "README.md"
 authors = [
-    { name = "Giovani Mambrim Leme", email = "giovanimambrimleme.@gmail.com" }
+    { name = "Giovani Mambrim Leme", email = "giovanimambrimleme@gmail.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
@@ -17,9 +17,6 @@ dependencies = [
     "statsmodels>=0.15.0",
     "torch>=2.15.0",
 ]
-
-[project.scripts]
-web-traffic = "web_traffic:main"
 
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]

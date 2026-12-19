@@ -15,7 +15,3 @@ Modules:
     plots: Figures of the notebook with a shared colour-blind-safe style.
 """
 
-
-def main() -> None:
-    """Console entry point declared in ``pyproject.toml``."""
-    print("Hello from web-traffic!")
